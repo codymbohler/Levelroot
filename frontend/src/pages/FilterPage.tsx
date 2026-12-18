@@ -4,7 +4,7 @@ import { fetchGames } from '../lib/api';
 import type { Game } from '../lib/api';
 import GameGrid from '../components/GameGrid';
 
-export default function FilterPage({ type }: { type: 'developer' | 'publisher' | 'genre' }) {
+export default function FilterPage({ type }: { type: 'developer' | 'publisher' | 'genre' | 'year' }) {
   const { value } = useParams<{ value: string }>();
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);

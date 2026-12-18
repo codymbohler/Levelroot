@@ -153,6 +153,7 @@ function App() {
 				<Route path="/developer/:value" element={<FilterPage type="developer" />} />
 				<Route path="/publisher/:value" element={<FilterPage type="publisher" />} />
 				<Route path="/genre/:value" element={<FilterPage type="genre" />} />
+				<Route path="/year/:value" element={<FilterPage type="year" />} />
               </Routes>
             </main>
           </div>

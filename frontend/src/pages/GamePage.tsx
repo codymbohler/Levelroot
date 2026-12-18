@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { fetchGame, fetchGameLogs, updateGameLog, toggleWishlist } from '../lib/api';
+import { fetchGame, fetchGameLogs, updateGameLog, toggleWishlist, fetchSimilarGames } from '../lib/api';
 import type { GameDetail, GameLog } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import LogModal from '../components/LogModal';
@@ -8,6 +8,8 @@ import ReviewListCard from '../components/ReviewListCard';
 import TrailerModal from '../components/TrailerModal';
 import GameLogBox from '../components/GameLogBox';
 import AdminGameModal from '../components/AdminGameModal';
+import GameGrid from '../components/GameGrid';
+import type { GridGame } from '../components/GameGrid';
 
 function GamePage() {
   const { slug } = useParams<{ slug: string }>();
@@ -19,7 +21,8 @@ function GamePage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [trailerOpen, setTrailerOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
-  
+  const [similar, setSimilar] = useState<GridGame[]>([]);
+
   // Rating states
   const [myRating, setMyRating] = useState<number | null>(null);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
@@ -40,7 +43,7 @@ function GamePage() {
       setLogs(data);
       const mine = data.find(l => l.user_id === user?.id);
       setMyRating(mine?.rating || null);
-      
+
       if (user) {
         const wishRes = await fetch(`http://localhost:4000/api/wishlist/${user.id}`);
         const wishData = await wishRes.json();
@@ -61,6 +64,11 @@ function GamePage() {
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+
+    // Independent of the game fetch — keyed on slug only.
+    fetchSimilarGames(slug)
+      .then(setSimilar)
+      .catch(() => setSimilar([]));
   }, [slug, user]);
 
   if (loading) return <main className="px-8 py-12 text-ink-muted">Loading…</main>;
@@ -128,12 +136,12 @@ function GamePage() {
         <div className="absolute inset-0 bg-gradient-to-r from-canvas/70 via-transparent to-canvas/70" />
       </div>
 
-      {/* MAIN CONTENT GRID */}
+      {/* MAIN CONTENT */}
       <div className="relative z-20 px-8 max-w-5xl mx-auto -mt-[110px]">
-        <div className="grid grid-cols-1 md:grid-cols-[220px_1fr_240px] gap-10 items-start">
-          
-          {/* COLUMN 1: The Poster & Trailer */}
-          <div className="w-48 shrink-0 md:pt-9">
+        <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-10 items-start">
+
+          {/* COLUMN 1: Sticky poster rail */}
+          <div className="w-48 md:w-full md:sticky md:top-28 shrink-0 md:pt-9">
             <div className="rounded-md overflow-hidden bg-charcoal shadow-2xl border border-hairline aspect-[2/3]">
               {/* Use cover_override if it exists, otherwise fallback to game.cover */}
               {(game.cover_override || game.cover) ? (
@@ -145,7 +153,7 @@ function GamePage() {
 
             {/* Watch Trailer Link */}
             {game.trailer_url && (
-              <div className="mt-16			  pt-4 border-t border-hairline text-center">
+              <div className="mt-16 pt-4 border-t border-hairline text-center">
                 <button
                   onClick={() => setTrailerOpen(true)}
                   className="text-sm font-bold text-ink-muted hover:text-white transition-colors"
@@ -156,115 +164,135 @@ function GamePage() {
             )}
           </div>
 
-          {/* COLUMN 2: Title, Ratings, Synopsis, Metadata */}
-          <div className="flex flex-col pt-8">
-            <h1 className="text-3xl md:text-4xl font-display font-semibold tracking-tight text-white drop-shadow-lg">{game.title}</h1>
-            <div className="mt-2 flex items-center gap-4 text-sm font-medium text-white/80">
-              <span className="text-ink-muted font-medium">{year}</span>
+          {/* CONTENT COLUMN: main + logbox, then Reviews + Similar below */}
+          <div className="flex flex-col min-w-0">
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_240px] gap-10 items-start">
+
+              {/* COLUMN 2: Title, Ratings, Synopsis, Metadata */}
+              <div className="flex flex-col pt-8">
+                <h1 className="text-3xl md:text-4xl font-display font-semibold tracking-tight text-white drop-shadow-lg">{game.title}</h1>
+                <div className="mt-2 flex items-center gap-4 text-sm font-medium text-white/80">
+                  {game.release_date ? (
+                    <Link
+                      to={`/year/${year}`}
+                      className="text-ink-muted font-medium hover:text-accent-green transition-colors"
+                    >
+                      {year}
+                    </Link>
+                  ) : (
+                    <span className="text-ink-muted font-medium">—</span>
+                  )}
+                </div>
+
+                {game.description && (
+                  <div className="mt-6">
+                    <p className="text-ink leading-relaxed text-sm whitespace-pre-wrap drop-shadow-sm">
+                      {isExpanded || game.description.length <= 600 ? game.description : `${game.description.slice(0, game.description.lastIndexOf(' ', 600))}...`}
+                      {(game.description.length > 600) && (
+                        <button onClick={() => setIsExpanded(!isExpanded)} className="text-ink font-bold hover:text-white transition-colors ml-1 focus:outline-none">
+                          {isExpanded ? 'less' : 'more'}
+                        </button>
+                      )}
+                    </p>
+                  </div>
+                )}
+
+                <section className="mt-8 pt-6 border-t border-hairline grid grid-cols-2 gap-6 text-sm">
+                  {game.developers && game.developers.length > 0 && (
+                    <div>
+                      <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Developer</h3>
+                      <div className="flex flex-col gap-1">
+                        {game.developers.map((dev) => (
+                          <Link
+                            key={dev}
+                            to={`/developer/${encodeURIComponent(dev)}`}
+                            className="text-ink font-medium hover:text-accent-green transition-colors"
+                          >
+                            {dev}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {game.publishers && game.publishers.length > 0 && (
+                    <div>
+                      <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Publisher</h3>
+                      <div className="flex flex-col gap-1">
+                        {game.publishers.map((pub) => (
+                          <Link
+                            key={pub}
+                            to={`/publisher/${encodeURIComponent(pub)}`}
+                            className="text-ink font-medium hover:text-accent-green transition-colors"
+                          >
+                            {pub}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {game.genres && game.genres.length > 0 && (
+                    <div className="col-span-2 mt-2">
+                      <h3 className="text-ink-muted mb-2 uppercase tracking-wider text-xs font-bold">Genres</h3>
+                      <div className="flex flex-wrap gap-2">
+                        {game.genres.map(g => (
+                          <Link
+                            key={g}
+                            to={`/genre/${encodeURIComponent(g)}`}
+                            className="px-2 py-1 bg-surface border border-hairline rounded-md text-xs text-ink-muted hover:text-accent-green hover:border-accent-green transition-colors"
+                          >
+                            {g}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* COLUMN 3: The Log Box */}
+              <GameLogBox
+                game={game}
+                user={user}
+                myRating={myRating}
+                hoverRating={hoverRating}
+                setHoverRating={setHoverRating}
+                isPlayed={isPlayed}
+                isBeat={isBeat}
+                isWishlisted={isWishlisted}
+                ratingBusy={ratingBusy}
+                handleRatingClick={handleRatingClick}
+                handlePlayedToggle={handlePlayedToggle}
+                handleBeatToggle={handleBeatToggle}
+                handleWishlistToggle={handleWishlistToggle}
+                setModalOpen={setModalOpen}
+              />
             </div>
 
-            {game.description && (
-              <div className="mt-6">
-                <p className="text-ink leading-relaxed text-sm whitespace-pre-wrap drop-shadow-sm">
-                  {isExpanded || game.description.length <= 600 ? game.description : `${game.description.slice(0, game.description.lastIndexOf(' ', 600))}...`}
-                  {(game.description.length > 600) && (
-                    <button onClick={() => setIsExpanded(!isExpanded)} className="text-ink font-bold hover:text-white transition-colors ml-1 focus:outline-none">
-                      {isExpanded ? 'less' : 'more'}
-                    </button>
-                  )}
-                </p>
-              </div>
-            )}
-
-            <section className="mt-8 pt-6 border-t border-hairline grid grid-cols-2 gap-6 text-sm">
-              {game.developers && game.developers.length > 0 && (
+            {/* Reviews Section */}
+            <section className="mt-16 pt-8 border-t border-hairline">
+              <h2 className="text-2xl font-display font-medium mb-2">
+                Reviews {logs.length > 0 && <span className="text-ink-muted text-lg">({logs.length})</span>}
+              </h2>
+              {logs.length === 0 ? (
+                <p className="text-ink-muted text-sm mt-6">No reviews yet. Be the first to log this game.</p>
+              ) : (
                 <div>
-                  <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Developer</h3>
-                  <div className="flex flex-col gap-1">
-                    {game.developers.map((dev) => (
-                      <Link 
-                        key={dev} 
-                        to={`/developer/${encodeURIComponent(dev)}`}
-                        className="text-ink font-medium hover:text-accent-green transition-colors"
-                      >
-                        {dev}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-              
-              {game.publishers && game.publishers.length > 0 && (
-                <div>
-                  <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Publisher</h3>
-                  <div className="flex flex-col gap-1">
-                    {game.publishers.map((pub) => (
-                      <Link 
-                        key={pub} 
-                        to={`/publisher/${encodeURIComponent(pub)}`}
-                        className="text-ink font-medium hover:text-accent-green transition-colors"
-                      >
-                        {pub}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {game.genres && game.genres.length > 0 && (
-                <div className="col-span-2 mt-2">
-                  <h3 className="text-ink-muted mb-2 uppercase tracking-wider text-xs font-bold">Genres</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {game.genres.map(g => (
-                      <Link 
-                        key={g} 
-                        to={`/genre/${encodeURIComponent(g)}`}
-                        className="px-2 py-1 bg-surface border border-hairline rounded-md text-xs text-ink-muted hover:text-accent-green hover:border-accent-green transition-colors"
-                      >
-                        {g}
-                      </Link>
-                    ))}
-                  </div>
+                  {logs.map((log) => (
+                    <ReviewListCard key={log.id} log={log as any} hideGame={true} />
+                  ))}
                 </div>
               )}
             </section>
+
+            {/* Similar Games Section */}
+            <section className="mt-16 pt-8 border-t border-hairline">
+              <h2 className="text-2xl font-display font-medium mb-6">Similar Games</h2>
+              <GameGrid games={similar} emptyMessage="No similar games found." />
+            </section>
           </div>
-
-          {/* COLUMN 3: The Log Box */}
-          <GameLogBox
-            game={game}
-            user={user}
-            myRating={myRating}
-            hoverRating={hoverRating}
-            setHoverRating={setHoverRating}
-            isPlayed={isPlayed}
-            isBeat={isBeat}
-            isWishlisted={isWishlisted}
-            ratingBusy={ratingBusy}
-            handleRatingClick={handleRatingClick}
-            handlePlayedToggle={handlePlayedToggle}
-            handleBeatToggle={handleBeatToggle}
-            handleWishlistToggle={handleWishlistToggle}
-            setModalOpen={setModalOpen}
-          />
-          
         </div>
-
-        {/* Reviews Section */}
-        <section className="mt-16 pt-8 border-t border-hairline">
-          <h2 className="text-2xl font-display font-medium mb-2">
-            Reviews {logs.length > 0 && <span className="text-ink-muted text-lg">({logs.length})</span>}
-          </h2>
-          {logs.length === 0 ? (
-            <p className="text-ink-muted text-sm mt-6">No reviews yet. Be the first to log this game.</p>
-          ) : (
-            <div>
-              {logs.map((log) => (
-                <ReviewListCard key={log.id} log={log as any} hideGame={true} />
-              ))}
-            </div>
-          )}
-        </section>
       </div>
 
       {modalOpen && (
@@ -280,12 +308,12 @@ function GamePage() {
       )}
 
       {trailerOpen && game.trailer_url && (
-        <TrailerModal 
-          url={game.trailer_url} 
-          onClose={() => setTrailerOpen(false)} 
+        <TrailerModal
+          url={game.trailer_url}
+          onClose={() => setTrailerOpen(false)}
         />
       )}
-	  
+
       {/* Admin Floating Gear Icon */}
       {user?.is_admin && (
         <div className="fixed bottom-0 right-0 group z-40">
@@ -303,7 +331,7 @@ function GamePage() {
           </button>
         </div>
       )}
-	  
+
       {/* Admin Modal */}
       {adminModalOpen && (
         <AdminGameModal

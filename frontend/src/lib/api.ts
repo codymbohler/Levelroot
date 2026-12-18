@@ -33,22 +33,34 @@ export async function fetchGames(
   offset = 0,
   query = '',
   sort = 'rating_count',
-  filters?: { developer?: string; publisher?: string; genre?: string }
+  filters?: { developer?: string; publisher?: string; genre?: string; year?: string },
+  signal?: AbortSignal
 ): Promise<Game[]> {
   const url = new URL(`${API_BASE}/api/games`);
   url.searchParams.set('limit', String(limit));
   url.searchParams.set('offset', String(offset));
   if (query.trim()) url.searchParams.set('q', query.trim());
   if (sort) url.searchParams.set('sort', sort);
-  
+
   if (filters?.developer) url.searchParams.set('developer', filters.developer);
   if (filters?.publisher) url.searchParams.set('publisher', filters.publisher);
   if (filters?.genre) url.searchParams.set('genre', filters.genre);
+  if (filters?.year) url.searchParams.set('year', filters.year);
 
-  const res = await fetch(url.toString());
+  const res = await fetch(url.toString(), { signal });
   if (!res.ok) throw new Error(`Failed to fetch games: ${res.status}`);
   const data = await res.json();
   return data.games as Game[];
+}
+
+export async function fetchSimilarGames(slug: string): Promise<{
+  id: string; slug: string; title: string; cover: string | null;
+  release_date: string | null; average_rating?: number | null;
+}[]> {
+  const res = await fetch(`http://localhost:4000/api/games/${slug}/similar`);
+  if (!res.ok) throw new Error('Failed to load similar games');
+  const data = await res.json();
+  return data.games;
 }
 
 export type LogStatus = 'backlog' | 'playing' | 'played' | 'beat' | 'completed' | 'dropped';

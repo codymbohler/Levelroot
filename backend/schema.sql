@@ -92,3 +92,14 @@ CREATE TABLE favorites (
   UNIQUE (user_id, position),
   UNIQUE (user_id, game_id)
 );
+
+-- GIN indexes for the array filters
+CREATE INDEX games_genres_gin ON games USING GIN (genres);
+CREATE INDEX games_developers_gin ON games USING GIN (developers);
+CREATE INDEX games_publishers_gin ON games USING GIN (publishers);
+
+-- Sort support
+CREATE INDEX games_rating_count_idx ON games (rating_count DESC);
+CREATE INDEX games_average_rating_idx ON games (average_rating DESC NULLS LAST, rating_count DESC);
+CREATE INDEX games_release_date_idx ON games (release_date DESC NULLS LAST);
+CREATE INDEX games_title_idx ON games (title ASC);

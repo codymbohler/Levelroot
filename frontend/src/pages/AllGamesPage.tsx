@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchGames } from '../lib/api';
 import type { Game } from '../lib/api';
 import GameGrid from '../components/GameGrid';
@@ -7,36 +7,68 @@ function AllGamesPage() {
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  
+
   const [sort, setSort] = useState('rating_count');
-  const [page, setPage] = useState(0); // 0 = Page 1
-  
+  const [year, setYear] = useState(''); // '' = all years
+  const [page, setPage] = useState(0);
+
   const limit = 36;
   const offset = page * limit;
 
-  // Reset to page 0 if the sort changes
-  useEffect(() => {
-    setPage(0);
-  }, [sort]);
+  const gridTopRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    gridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, [page]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
-    fetchGames(limit, offset, '', sort)
+    setError(null);
+
+    fetchGames(limit, offset, '', sort, year ? { year } : undefined, controller.signal)
       .then(setGames)
-      .catch((e) => setError(e.message))
+      .catch((e) => {
+        if (e.name !== 'AbortError') setError(e.message);
+      })
       .finally(() => setLoading(false));
-  }, [sort, offset]);
+
+    return () => controller.abort();
+  }, [sort, offset, year]);
+
+  function handleSortChange(value: string) {
+    setSort(value);
+    setPage(0);
+  }
+
+  function handleYearChange(value: string) {
+    setYear(value);
+    setPage(0);
+  }
 
   return (
-    <main className="px-8 py-8">
+    <main className="px-8 py-8 scroll-mt-24" ref={gridTopRef}>
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-display font-medium">All games</h2>
-        
+
         <div className="flex items-center gap-3">
+          <label className="text-sm text-ink-muted">Year:</label>
+          <select
+            value={year}
+            onChange={(e) => handleYearChange(e.target.value)}
+            className="bg-surface border border-hairline text-ink text-sm rounded-md px-3 py-2 focus:outline-none focus:border-ps-blue transition-colors cursor-pointer appearance-none"
+          >
+            <option value="">All years</option>
+            {Array.from({ length: new Date().getFullYear() - 1990 + 1 }, (_, i) => {
+              const y = new Date().getFullYear() - i;
+              return <option key={y} value={String(y)}>{y}</option>;
+            })}
+          </select>
+
           <label className="text-sm text-ink-muted">Sort by:</label>
           <select
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
+            onChange={(e) => handleSortChange(e.target.value)}
             className="bg-surface border border-hairline text-ink text-sm rounded-md px-3 py-2 focus:outline-none focus:border-ps-blue transition-colors cursor-pointer appearance-none"
           >
             <option value="rating_count">Most Popular</option>
@@ -47,11 +79,15 @@ function AllGamesPage() {
         </div>
       </div>
 
-      {loading && <p className="text-ink-muted">Loading…</p>}
       {error && <p className="text-red-400">{error}</p>}
-      
-      {!loading && !error && (
-        <GameGrid games={games} emptyMessage="No games in the catalog yet." />
+
+      {!error && (
+        <div className={loading ? 'opacity-50 transition-opacity' : 'transition-opacity'}>
+          <GameGrid
+            games={games}
+            emptyMessage={loading ? 'Loading…' : 'No games in the catalog yet.'}
+          />
+        </div>
       )}
 
       {/* Pagination Controls */}
@@ -63,11 +99,11 @@ function AllGamesPage() {
         >
           Previous
         </button>
-        
+
         <span className="text-ink-muted text-sm font-medium">
           Page {page + 1}
         </span>
-        
+
         <button
           onClick={() => setPage((p) => p + 1)}
           disabled={games.length < limit || loading}

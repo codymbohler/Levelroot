@@ -9,11 +9,12 @@ router.get('/api/games', async (req, res) => {
     const offset = parseInt(String(req.query.offset || '0'), 10) || 0;
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const sort = typeof req.query.sort === 'string' ? req.query.sort : 'rating_count';
-    
+
     // Filtering logic
     const developer = typeof req.query.developer === 'string' ? req.query.developer : null;
     const publisher = typeof req.query.publisher === 'string' ? req.query.publisher : null;
     const genre = typeof req.query.genre === 'string' ? req.query.genre : null;
+    const year = typeof req.query.year === 'string' ? req.query.year : null;
 
     let orderBy = 'rating_count DESC, title ASC';
     if (sort === 'title') orderBy = 'title ASC';
@@ -44,6 +45,14 @@ router.get('/api/games', async (req, res) => {
       values.push(genre);
       paramIndex++;
     }
+    if (year) {
+      const yearNum = parseInt(year, 10);
+      if (!Number.isNaN(yearNum)) {
+        whereClauses.push(`release_date >= $${paramIndex} AND release_date < $${paramIndex + 1}`);
+        values.push(`${yearNum}-01-01`, `${yearNum + 1}-01-01`);
+        paramIndex += 2;
+      }
+    }
 
     const whereString = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
@@ -56,15 +65,9 @@ router.get('/api/games', async (req, res) => {
       [...values, limit, offset]
     );
 
-    const countResult = await pool.query(
-      `SELECT COUNT(*)::int AS total FROM games ${whereString}`,
-      values
-    );
-    const total = countResult.rows[0].total;
-
     return res.json({
       games: result.rows,
-      pagination: { limit, offset, total },
+      pagination: { limit, offset },
     });
   } catch (err) {
     console.error('games list error:', err);
@@ -84,6 +87,83 @@ router.get('/api/games/featured', async (req, res) => {
     return res.json({ games: result.rows });
   } catch (err) {
     console.error('featured games error:', err);
+    return res.status(500).json({ error: 'something went wrong' });
+  }
+});
+
+router.get('/api/games/:slug/similar', async (req, res) => {
+  try {
+    const { slug } = req.params;
+
+    const sourceResult = await pool.query(
+      `SELECT id, genres, developers FROM games WHERE slug = $1 LIMIT 1`,
+      [slug]
+    );
+    const source = sourceResult.rows[0];
+    if (!source) {
+      return res.status(404).json({ error: 'game not found' });
+    }
+
+    const genres = source.genres ?? [];
+    const developers = source.developers ?? [];
+    const targetCount = 6;
+
+    const similarResult = await pool.query(
+      `WITH scored AS (
+         SELECT
+           id, slug, title,
+           COALESCE(cover_override, cover) AS cover,
+           release_date, average_rating, rating_count,
+           (
+             COALESCE(array_length(ARRAY(
+               SELECT UNNEST(developers) INTERSECT SELECT UNNEST($2::text[])
+             ), 1), 0) * 3
+             +
+             COALESCE(array_length(ARRAY(
+               SELECT UNNEST(genres) INTERSECT SELECT UNNEST($1::text[])
+             ), 1), 0)
+           ) AS score
+         FROM games
+         WHERE id <> $3
+           AND (
+             developers && $2::text[]
+             OR genres && $1::text[]
+           )
+       )
+       SELECT id, slug, title, cover, release_date, average_rating, rating_count
+       FROM scored
+       WHERE score > 0
+       ORDER BY score DESC, rating_count DESC, average_rating DESC NULLS LAST
+       LIMIT $4`,
+      [genres, developers, source.id, targetCount]
+    );
+
+    let games = similarResult.rows;
+
+    if (games.length < targetCount) {
+      const excludeIds = [source.id, ...games.map((g) => g.id)];
+      const needed = targetCount - games.length;
+
+      const fallbackResult = await pool.query(
+        `SELECT id, slug, title,
+                COALESCE(cover_override, cover) AS cover,
+                release_date, average_rating, rating_count
+         FROM games
+         WHERE NOT (id = ANY($1::text[]))
+           AND average_rating IS NOT NULL
+         ORDER BY (genres && $2::text[]) DESC NULLS LAST,
+                  rating_count DESC,
+                  average_rating DESC
+         LIMIT $3`,
+        [excludeIds, genres, needed]
+      );
+
+      games = [...games, ...fallbackResult.rows];
+    }
+
+    return res.json({ games });
+  } catch (err) {
+    console.error('similar games error:', err);
     return res.status(500).json({ error: 'something went wrong' });
   }
 });
