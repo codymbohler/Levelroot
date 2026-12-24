@@ -13,21 +13,34 @@ CREATE TABLE users (
 );
 
 CREATE TABLE games (
-  id              TEXT PRIMARY KEY,
-  rawg_id         INTEGER NOT NULL UNIQUE,
-  slug            TEXT NOT NULL UNIQUE,
-  title           TEXT NOT NULL,
-  cover           TEXT,
-  release_date    DATE,
-  description     TEXT,
-  average_rating  REAL,
-  rating_count    INTEGER NOT NULL DEFAULT 0,
-  genres          TEXT[],
-  developers      TEXT[],
-  publishers      TEXT[],
-  -- ---
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id                   TEXT PRIMARY KEY,
+  igdb_id              INTEGER UNIQUE,
+  slug                 TEXT NOT NULL UNIQUE,
+  title                TEXT NOT NULL,
+  cover                TEXT,
+  cover_override       TEXT,
+  banner_image         TEXT,
+  release_date         DATE,
+  description          TEXT,
+  storyline            TEXT,
+  average_rating       REAL,
+  rating_count         INTEGER NOT NULL DEFAULT 0,
+  hypes                INTEGER,
+  game_status          INTEGER,          -- 0=released 2=alpha 3=beta 4=early_access 5=offline 6=cancelled 7=rumored 8=delisted
+  esrb_rating          TEXT,
+  pegi_rating          TEXT,
+  genres               TEXT[],
+  developers           TEXT[],
+  publishers           TEXT[],
+  platforms            TEXT[],
+  game_engines         TEXT[],
+  player_perspectives  TEXT[],
+  game_modes           TEXT[],
+  screenshots          TEXT[],
+  trailer_url          TEXT,
+  igdb_raw             JSONB,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE logs (

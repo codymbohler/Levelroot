@@ -1,0 +1,258 @@
+import 'dotenv/config';
+import { pool } from '../src/lib/db';
+
+const CLIENT_ID = process.env.TWITCH_CLIENT_ID;
+const CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET;
+if (!CLIENT_ID || !CLIENT_SECRET) {
+  throw new Error('TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET not set in .env');
+}
+
+const GAMES_PER_YEAR = 100;
+const UPCOMING_LIMIT = 100;
+const FIRST_YEAR = 1970;   // earliest IGDB data; empty years just return nothing
+const LAST_YEAR = 2026;
+const REQUEST_DELAY_MS = 300; // ~3.3 req/s, under the 4 req/s limit
+
+// --- auth ---------------------------------------------------------------
+
+let accessToken: string | null = null;
+
+async function getToken(): Promise<string> {
+  if (accessToken) return accessToken;
+  const res = await fetch('https://id.twitch.tv/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: CLIENT_ID as string,
+      client_secret: CLIENT_SECRET as string,
+      grant_type: 'client_credentials',
+    }),
+  });
+  if (!res.ok) throw new Error(`token ${res.status}: ${await res.text()}`);
+  const data = (await res.json()) as { access_token: string };
+  accessToken = data.access_token;
+  return accessToken;
+}
+
+async function igdb(path: string, body: string): Promise<any[]> {
+  const token = await getToken();
+  const res = await fetch(`https://api.igdb.com/v4/${path}`, {
+    method: 'POST',
+    headers: {
+      'Client-ID': CLIENT_ID as string,
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+    body,
+  });
+  if (!res.ok) throw new Error(`IGDB ${path} ${res.status}: ${await res.text()}`);
+  return (await res.json()) as any[];
+}
+
+// --- field list ---------------------------------------------------------
+// Expanded inline so one games query returns everything we store.
+const FIELDS = [
+  'name', 'slug', 'summary', 'storyline', 'first_release_date',
+  'rating', 'rating_count', 'hypes', 'game_status', 'game_type',
+  'cover.url',
+  'genres.name',
+  'platforms.name',
+  'game_engines.name',
+  'player_perspectives.name',
+  'game_modes.name',
+  'screenshots.url',
+  'artworks.url',
+  'videos.video_id',
+  'age_ratings.category', 'age_ratings.rating',
+  'involved_companies.developer', 'involved_companies.publisher',
+  'involved_companies.company.name',
+].join(',');
+
+// --- helpers ------------------------------------------------------------
+
+// IGDB returns protocol-relative URLs (//images.igdb.com/...); prepend https:
+// and swap the default t_thumb for t_cover_big (264x374).
+function bigCover(url: string | undefined): string | null {
+  if (!url) return null;
+  return 'https:' + url.replace('/t_thumb/', '/t_cover_big/');
+}
+function sizedImage(url: string | undefined, size: string): string | null {
+  if (!url) return null;
+  return 'https:' + url.replace('/t_thumb/', `/${size}/`);
+}
+
+const ESRB_LABELS: Record<number, string> = {
+  1: 'RP', 2: 'EC', 3: 'E', 4: 'E10+', 5: 'T', 6: 'M', 7: 'AO',
+};
+const PEGI_LABELS: Record<number, string> = {
+  1: '3', 2: '7', 3: '12', 4: '16', 5: '18',
+};
+
+function pickAgeRatings(arr: any[] | undefined): { esrb: string | null; pegi: string | null } {
+  let esrb: string | null = null;
+  let pegi: string | null = null;
+  for (const r of arr ?? []) {
+    if (r.category === 1 && ESRB_LABELS[r.rating]) esrb = ESRB_LABELS[r.rating];
+    if (r.category === 2 && PEGI_LABELS[r.rating]) pegi = PEGI_LABELS[r.rating];
+  }
+  return { esrb, pegi };
+}
+
+function splitCompanies(arr: any[] | undefined): { developers: string[]; publishers: string[] } {
+  const developers: string[] = [];
+  const publishers: string[] = [];
+  for (const ic of arr ?? []) {
+    const name = ic.company?.name;
+    if (!name) continue;
+    if (ic.developer) developers.push(name);
+    if (ic.publisher) publishers.push(name);
+  }
+  return { developers, publishers };
+}
+
+// --- upsert -------------------------------------------------------------
+
+async function upsertGame(g: any): Promise<void> {
+  const cover = bigCover(g.cover?.url);
+  const screenshots = (g.screenshots ?? []).map((s: any) => sizedImage(s.url, 't_720p')).filter(Boolean);
+  const artwork = (g.artworks ?? [])[0]?.url;
+  const banner = artwork ? sizedImage(artwork, 't_1080p') : (screenshots[0] ?? null);
+  const trailer = (g.videos ?? [])[0]?.video_id
+    ? `https://www.youtube.com/watch?v=${(g.videos ?? [])[0].video_id}`
+    : null;
+
+  const { esrb, pegi } = pickAgeRatings(g.age_ratings);
+  const { developers, publishers } = splitCompanies(g.involved_companies);
+
+  const baseParams = [
+    g.id, g.slug, g.name, cover, banner,
+    g.first_release_date ? new Date(g.first_release_date * 1000) : null,
+    g.summary ?? null, g.storyline ?? null,
+    g.rating ?? null, g.rating_count ?? 0, g.hypes ?? null, g.game_status ?? null,
+    esrb, pegi,
+    (g.genres ?? []).map((x: any) => x.name),
+    developers, publishers,
+    (g.platforms ?? []).map((x: any) => x.name),
+    (g.game_engines ?? []).map((x: any) => x.name),
+    (g.player_perspectives ?? []).map((x: any) => x.name),
+    (g.game_modes ?? []).map((x: any) => x.name),
+    screenshots, trailer, JSON.stringify(g),
+  ];
+
+  const SQL = `
+    INSERT INTO games (
+      id, igdb_id, slug, title, cover, banner_image, release_date,
+      description, storyline, average_rating, rating_count, hypes, game_status,
+      esrb_rating, pegi_rating, genres, developers, publishers, platforms,
+      game_engines, player_perspectives, game_modes, screenshots, trailer_url, igdb_raw
+    ) VALUES (
+      gen_random_uuid()::text, $1, $2, $3, $4, $5, $6,
+      $7, $8, $9, $10, $11, $12,
+      $13, $14, $15, $16, $17, $18,
+      $19, $20, $21, $22, $23, $24
+    )
+    ON CONFLICT (igdb_id) DO UPDATE SET
+      slug = EXCLUDED.slug, title = EXCLUDED.title, cover = EXCLUDED.cover,
+      banner_image = EXCLUDED.banner_image, release_date = EXCLUDED.release_date,
+      description = EXCLUDED.description, storyline = EXCLUDED.storyline,
+      average_rating = EXCLUDED.average_rating, rating_count = EXCLUDED.rating_count,
+      hypes = EXCLUDED.hypes, game_status = EXCLUDED.game_status,
+      esrb_rating = EXCLUDED.esrb_rating, pegi_rating = EXCLUDED.pegi_rating,
+      genres = EXCLUDED.genres, developers = EXCLUDED.developers,
+      publishers = EXCLUDED.publishers, platforms = EXCLUDED.platforms,
+      game_engines = EXCLUDED.game_engines, player_perspectives = EXCLUDED.player_perspectives,
+      game_modes = EXCLUDED.game_modes, screenshots = EXCLUDED.screenshots,
+      trailer_url = EXCLUDED.trailer_url, igdb_raw = EXCLUDED.igdb_raw,
+      updated_at = NOW()
+  `;
+
+  try {
+    await pool.query(SQL, baseParams);
+  } catch (err: any) {
+    // 23505 = unique_violation. If it's the slug constraint, retry with a unique slug.
+    if (err.code === '23505' && /games_slug_key/.test(err.constraint || '')) {
+      const retryParams = [...baseParams];
+      retryParams[1] = `${g.slug}-${g.id}`;
+      await pool.query(SQL, retryParams);
+    } else {
+      throw err;
+    }
+  }
+}
+
+// --- passes -------------------------------------------------------------
+
+async function ingestYear(year: number): Promise<number> {
+  const start = Math.floor(new Date(Date.UTC(year, 0, 1)).getTime() / 1000);
+  const end = Math.floor(new Date(Date.UTC(year + 1, 0, 1)).getTime() / 1000);
+  const body = `fields ${FIELDS};
+    where game_type = 0 & first_release_date >= ${start} & first_release_date < ${end};
+    sort rating_count desc;
+    limit ${GAMES_PER_YEAR};`;
+  const games = await igdb('games', body);
+  let ok = 0;
+  for (const g of games) {
+    try {
+      await upsertGame(g);
+      ok++;
+    } catch (err: any) {
+      console.error(`  [${year}] upsert failed for ${g.name} (${g.id}): ${err.message}`);
+    }
+  }
+  return ok;
+}
+
+async function ingestUpcoming(): Promise<number> {
+  const now = Math.floor(Date.now() / 1000);
+  const body = `fields ${FIELDS};
+    where game_type = 0 & first_release_date > ${now};
+    sort hypes desc;
+    limit ${UPCOMING_LIMIT};`;
+  const games = await igdb('games', body);
+  let ok = 0;
+  for (const g of games) {
+    try {
+      await upsertGame(g);
+      ok++;
+    } catch (err: any) {
+      console.error(`  [upcoming] upsert failed for ${g.name} (${g.id}): ${err.message}`);
+    }
+  }
+  return ok;
+}
+
+// --- main ---------------------------------------------------------------
+
+async function main() {
+  // Wipe games (cascades logs/favorites/lists/wishlist). Users survive.
+  // Left commented so this run fills gaps + updates existing rows instead of re-fetching everything.
+  // await pool.query('DELETE FROM games');
+
+  let total = 0;
+  for (let year = FIRST_YEAR; year <= LAST_YEAR; year++) {
+    try {
+      const n = await ingestYear(year);
+      total += n;
+      console.log(`[${year}] ${n} games`);
+    } catch (err: any) {
+      console.error(`[${year}] failed: ${err.message}`);
+    }
+    await new Promise((r) => setTimeout(r, REQUEST_DELAY_MS));
+  }
+
+  try {
+    const n = await ingestUpcoming();
+    total += n;
+    console.log(`[upcoming] ${n} games`);
+  } catch (err: any) {
+    console.error(`[upcoming] failed: ${err.message}`);
+  }
+
+  console.log(`\nDone. Upserted ${total} games.`);
+  await pool.end();
+}
+
+main().catch((err) => {
+  console.error('Fatal:', err.message);
+  process.exit(1);
+});

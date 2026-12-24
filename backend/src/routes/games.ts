@@ -173,10 +173,15 @@ router.get('/api/games/:slug', async (req, res) => {
     const { slug } = req.params;
 
     const result = await pool.query(
-      `SELECT id, rawg_id, slug, title, cover, cover_override, release_date, description, average_rating, rating_count, genres, developers, publishers, screenshots, banner_image, trailer_url
-       FROM games
-       WHERE slug = $1
-       LIMIT 1`,
+      `SELECT id, slug, title, cover, cover_override, release_date, description,
+       storyline, average_rating, rating_count, hypes, game_status,
+       esrb_rating, pegi_rating,
+       genres, developers, publishers, platforms, game_engines,
+       player_perspectives, game_modes,
+       screenshots, banner_image, trailer_url
+         FROM games
+         WHERE slug = $1
+         LIMIT 1`,
       [slug]
     );
 

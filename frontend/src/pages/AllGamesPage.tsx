@@ -59,7 +59,7 @@ function AllGamesPage() {
             className="bg-surface border border-hairline text-ink text-sm rounded-md px-3 py-2 focus:outline-none focus:border-ps-blue transition-colors cursor-pointer appearance-none"
           >
             <option value="">All years</option>
-            {Array.from({ length: new Date().getFullYear() - 1990 + 1 }, (_, i) => {
+            {Array.from({ length: new Date().getFullYear() - 1970 + 1 }, (_, i) => {
               const y = new Date().getFullYear() - i;
               return <option key={y} value={String(y)}>{y}</option>;
             })}
