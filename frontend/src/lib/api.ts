@@ -11,8 +11,8 @@ export type Game = {
 };
 
 export type GameDetail = Game & {
-  rawg_id: number;
   description: string | null;
+  storyline: string | null;
   genres: string[] | null;
   developers: string[] | null;
   publishers: string[] | null;

@@ -22,6 +22,7 @@ function GamePage() {
   const [trailerOpen, setTrailerOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [similar, setSimilar] = useState<GridGame[]>([]);
+  const [descMode, setDescMode] = useState<'summary' | 'story'>('summary');
 
   // Rating states
   const [myRating, setMyRating] = useState<number | null>(null);
@@ -156,7 +157,7 @@ function GamePage() {
               <div className="mt-16 pt-4 border-t border-hairline text-center">
                 <button
                   onClick={() => setTrailerOpen(true)}
-                  className="text-sm font-bold text-ink-muted hover:text-white transition-colors"
+                  className="text-sm font-bold text-ink-muted hover:text-accent-green transition-colors"
                 >
                   Watch Trailer
                 </button>
@@ -184,20 +185,60 @@ function GamePage() {
                   )}
                 </div>
 
-                {game.description && (
-                  <div className="mt-6">
-                    <p className="text-ink leading-relaxed text-sm whitespace-pre-wrap drop-shadow-sm">
-                      {isExpanded || game.description.length <= 600 ? game.description : `${game.description.slice(0, game.description.lastIndexOf(' ', 600))}...`}
-                      {(game.description.length > 600) && (
-                        <button onClick={() => setIsExpanded(!isExpanded)} className="text-ink font-bold hover:text-white transition-colors ml-1 focus:outline-none">
-                          {isExpanded ? 'less' : 'more'}
-                        </button>
-                      )}
-                    </p>
-                  </div>
-                )}
+      {/* Description paragraph (Summary / Story) */}
+        <div className="mt-6">
+          {descMode === 'story' && !game.storyline ? (
+            <p className="text-ink-muted text-sm italic">Story not available.</p>
+            ) : (
+            <p className="text-ink leading-relaxed text-sm whitespace-pre-wrap drop-shadow-sm">
+          {(() => {
+            const text = descMode === 'summary' ? game.description : game.storyline;
+              if (!text) return '';
+              return isExpanded || text.length <= 600
+              ? text
+              : `${text.slice(0, text.lastIndexOf(' ', 600))}...`;
+            })()}
+          {(() => {
+            const text = descMode === 'summary' ? game.description : game.storyline;
+              if (!text || text.length <= 600) return null;
+              return (
+                <button
+                  onClick={() => setIsExpanded(!isExpanded)}
+                  className="block text-ink font-bold hover:text-accent-green transition-colors mt-1 focus:outline-none"
+                    >
+                    {isExpanded ? 'less' : 'more'}
+                </button>
+              );
+            })()}
+              </p>
+          )}
+        </div>
 
-                <section className="mt-8 pt-6 border-t border-hairline grid grid-cols-2 gap-6 text-sm">
+      {/* SUMMARY | STORY segmented bar, hairline as bottom edge */}
+        <div className="mt-8 flex border-b border-hairline">
+          <button
+            onClick={() => setDescMode('summary')}
+              className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider transition-colors border-r border-hairline ${
+                descMode === 'summary' ? 'bg-surface text-white' : 'bg-transparent text-ink-muted hover:text-accent-green'
+                }`}
+                >
+              Summary
+           </button>
+           <button
+           onClick={() => setDescMode('story')}
+             className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+               descMode === 'story' ? 'bg-surface text-white' : 'bg-transparent text-ink-muted hover:text-accent-green'
+               }`}
+                >
+              Story
+           </button>
+        </div>
+
+        <section className="grid grid-cols-2 gap-6 text-sm">
+           {/* Developer / Publisher / Genres … */}
+        </section>
+
+                <section className="mt-6 grid grid-cols-2 gap-6 text-sm">
                   {game.developers && game.developers.length > 0 && (
                     <div>
                       <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Developer</h3>
