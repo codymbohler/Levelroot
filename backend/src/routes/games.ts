@@ -177,7 +177,7 @@ router.get('/api/games/:slug', async (req, res) => {
        storyline, average_rating, rating_count, hypes, game_status,
        esrb_rating, pegi_rating,
        genres, developers, publishers, platforms, game_engines,
-       player_perspectives, game_modes,
+       player_perspectives, game_modes, multiplayer_modes,
        screenshots, banner_image, trailer_url
          FROM games
          WHERE slug = $1

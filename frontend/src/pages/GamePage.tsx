@@ -11,6 +11,25 @@ import AdminGameModal from '../components/AdminGameModal';
 import GameGrid from '../components/GameGrid';
 import type { GridGame } from '../components/GameGrid';
 
+function genreLabel(g: string): string {
+  return g === 'Role-playing (RPG)' ? 'RPG' : g;
+}
+
+function describeMultiplayer(modes: MultiplayerMode[]): string[] {
+  const out: string[] = [];
+  for (const m of modes) {
+    if (m.onlinemax) out.push(`Up to ${m.onlinemax} players online`);
+    if (m.offlinemax) out.push(`Up to ${m.offlinemax} players offline`);
+    if (m.onlinecoopmax) out.push(`${m.onlinecoopmax}-player online co-op`);
+    if (m.offlinecoopmax) out.push(`${m.offlinecoopmax}-player offline co-op`);
+    if (m.splitscreen) out.push('Splitscreen');
+    if (m.lancoop) out.push('LAN co-op');
+    if (m.campaigncoop) out.push('Campaign co-op');
+    if (m.dropin) out.push('Drop-in/drop-out');
+  }
+  return [...new Set(out)];
+}
+
 function GamePage() {
   const { slug } = useParams<{ slug: string }>();
   const { user, token } = useAuth();
@@ -22,7 +41,7 @@ function GamePage() {
   const [trailerOpen, setTrailerOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [similar, setSimilar] = useState<GridGame[]>([]);
-  const [descMode, setDescMode] = useState<'summary' | 'story'>('summary');
+  const [tab, setTab] = useState<'studios' | 'story' | 'genres' | 'gamemodes'>('studios');
 
   // Rating states
   const [myRating, setMyRating] = useState<number | null>(null);
@@ -37,6 +56,7 @@ function GamePage() {
   const myLog = logs.find(log => log.user_id === user?.id);
   const isPlayed = myLog?.is_played || false;
   const isBeat = myLog?.is_beat || false;
+
 
   async function reloadLogs(gameId: string) {
     try {
@@ -185,112 +205,159 @@ function GamePage() {
                   )}
                 </div>
 
-      {/* Description paragraph (Summary / Story) */}
-        <div className="mt-6">
-          {descMode === 'story' && !game.storyline ? (
-            <p className="text-ink-muted text-sm italic">Story not available.</p>
-            ) : (
-            <p className="text-ink leading-relaxed text-sm whitespace-pre-wrap drop-shadow-sm">
-          {(() => {
-            const text = descMode === 'summary' ? game.description : game.storyline;
-              if (!text) return '';
-              return isExpanded || text.length <= 600
-              ? text
-              : `${text.slice(0, text.lastIndexOf(' ', 600))}...`;
-            })()}
-          {(() => {
-            const text = descMode === 'summary' ? game.description : game.storyline;
-              if (!text || text.length <= 600) return null;
-              return (
-                <button
-                  onClick={() => setIsExpanded(!isExpanded)}
-                  className="block text-ink font-bold hover:text-accent-green transition-colors mt-1 focus:outline-none"
-                    >
-                    {isExpanded ? 'less' : 'more'}
-                </button>
-              );
-            })()}
-              </p>
-          )}
+{/* Summary paragraph — always shown */}
+<div className="mt-6">
+  {game.description ? (
+    <p className="text-ink leading-relaxed text-sm whitespace-pre-wrap drop-shadow-sm">
+      {isExpanded || game.description.length <= 600
+        ? game.description
+        : `${game.description.slice(0, game.description.lastIndexOf(' ', 600))}...`}
+      {game.description.length > 600 && (
+        <button
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="block text-ink font-bold hover:text-accent-green transition-colors mt-1 focus:outline-none"
+        >
+          {isExpanded ? 'less' : 'more'}
+        </button>
+      )}
+    </p>
+  ) : (
+    <p className="text-ink-muted text-sm italic">No summary available.</p>
+  )}
+</div>
+
+{/* STUDIOS | STORY | GENRES | GAMEMODES tab bar */}
+<div className="mt-8 flex border-b border-hairline">
+  {([
+    ['studios', 'Studios'],
+    ['story', 'Story'],
+    ['genres', 'Genres'],
+    ['gamemodes', 'Modes'],
+  ] as const).map(([key, label], i) => (
+    <button
+      key={key}
+      onClick={() => setTab(key)}
+      className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+        i < 3 ? 'border-r border-hairline' : ''
+      } ${
+        tab === key ? 'bg-surface text-white' : 'bg-transparent text-ink-muted hover:text-accent-green'
+      }`}
+    >
+      {label}
+    </button>
+  ))}
+</div>
+
+
+<div className="mt-6 text-sm">
+
+  {tab === 'studios' && (
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+      {game.developers && game.developers.length > 0 && (
+        <div>
+          <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Developer</h3>
+          <div className="flex flex-col gap-1">
+            {game.developers.map((dev) => (
+              <Link key={dev} to={`/developer/${encodeURIComponent(dev)}`}
+                className="text-ink font-medium hover:text-accent-green transition-colors">
+                {dev}
+              </Link>
+            ))}
+          </div>
         </div>
+      )}
 
-      {/* SUMMARY | STORY segmented bar, hairline as bottom edge */}
-        <div className="mt-8 flex border-b border-hairline">
-          <button
-            onClick={() => setDescMode('summary')}
-              className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider transition-colors border-r border-hairline ${
-                descMode === 'summary' ? 'bg-surface text-white' : 'bg-transparent text-ink-muted hover:text-accent-green'
-                }`}
-                >
-              Summary
-           </button>
-           <button
-           onClick={() => setDescMode('story')}
-             className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
-               descMode === 'story' ? 'bg-surface text-white' : 'bg-transparent text-ink-muted hover:text-accent-green'
-               }`}
-                >
-              Story
-           </button>
+      {game.publishers && game.publishers.length > 0 && (
+        <div>
+          <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Publisher</h3>
+          <div className="flex flex-col gap-1">
+            {game.publishers.map((pub) => (
+              <Link key={pub} to={`/publisher/${encodeURIComponent(pub)}`}
+                className="text-ink font-medium hover:text-accent-green transition-colors">
+                {pub}
+              </Link>
+            ))}
+          </div>
         </div>
+      )}
 
-        <section className="grid grid-cols-2 gap-6 text-sm">
-           {/* Developer / Publisher / Genres … */}
-        </section>
+      {game.game_engines && game.game_engines.length > 0 && (
+        <div>
+          <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Engine</h3>
+          <div className="flex flex-col gap-1">
+            {game.game_engines.map((eng) => (
+              <span key={eng} className="text-ink font-medium">{eng}</span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )}
 
-                <section className="mt-6 grid grid-cols-2 gap-6 text-sm">
-                  {game.developers && game.developers.length > 0 && (
-                    <div>
-                      <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Developer</h3>
-                      <div className="flex flex-col gap-1">
-                        {game.developers.map((dev) => (
-                          <Link
-                            key={dev}
-                            to={`/developer/${encodeURIComponent(dev)}`}
-                            className="text-ink font-medium hover:text-accent-green transition-colors"
-                          >
-                            {dev}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+  {tab === 'story' && (
+    game.storyline ? (
+      <p className="text-ink leading-relaxed text-sm whitespace-pre-wrap">{game.storyline}</p>
+    ) : (
+      <p className="text-ink-muted text-sm italic">Story not available.</p>
+    )
+  )}
 
-                  {game.publishers && game.publishers.length > 0 && (
-                    <div>
-                      <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Publisher</h3>
-                      <div className="flex flex-col gap-1">
-                        {game.publishers.map((pub) => (
-                          <Link
-                            key={pub}
-                            to={`/publisher/${encodeURIComponent(pub)}`}
-                            className="text-ink font-medium hover:text-accent-green transition-colors"
-                          >
-                            {pub}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+  {tab === 'genres' && (
+    game.genres && game.genres.length > 0 ? (
+      <div className="flex flex-col gap-1">
+        {game.genres.map(g => (
+          <Link key={g} to={`/genre/${encodeURIComponent(g)}`}
+            className="text-ink font-medium hover:text-accent-green transition-colors">
+            {genreLabel(g)}
+          </Link>
+        ))}
+      </div>
+    ) : (
+      <p className="text-ink-muted text-sm italic">No genres listed.</p>
+    )
+  )}
 
-                  {game.genres && game.genres.length > 0 && (
-                    <div className="col-span-2 mt-2">
-                      <h3 className="text-ink-muted mb-2 uppercase tracking-wider text-xs font-bold">Genres</h3>
-                      <div className="flex flex-wrap gap-2">
-                        {game.genres.map(g => (
-                          <Link
-                            key={g}
-                            to={`/genre/${encodeURIComponent(g)}`}
-                            className="px-2 py-1 bg-surface border border-hairline rounded-md text-xs text-ink-muted hover:text-accent-green hover:border-accent-green transition-colors"
-                          >
-                            {g}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </section>
-              </div>
+{tab === 'gamemodes' && (
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+    {/* Players */}
+    <div>
+      <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Players</h3>
+      {game.game_modes && game.game_modes.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          {game.game_modes.map(m => (
+            <span key={m} className="text-ink font-medium">{m}</span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-ink-muted text-sm italic">Not available.</p>
+      )}
+      {game.multiplayer_modes && game.multiplayer_modes.length > 0 && (
+        <div className="mt-2 flex flex-col gap-1 text-ink-muted text-xs">
+          {describeMultiplayer(game.multiplayer_modes).map((line, i) => (
+            <span key={i}>{line}</span>
+          ))}
+        </div>
+      )}
+    </div>
+
+    {/* Perspectives */}
+    <div>
+      <h3 className="text-ink-muted mb-1 uppercase tracking-wider text-xs font-bold">Perspectives</h3>
+      {game.player_perspectives && game.player_perspectives.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          {game.player_perspectives.map(p => (
+            <span key={p} className="text-ink font-medium">{p}</span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-ink-muted text-sm italic">Not available.</p>
+      )}
+    </div>
+  </div>
+)}
+
+</div>
+</div>
 
               {/* COLUMN 3: The Log Box */}
               <GameLogBox

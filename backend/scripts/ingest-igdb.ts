@@ -60,6 +60,7 @@ const FIELDS = [
   'game_engines.name',
   'player_perspectives.name',
   'game_modes.name',
+  'multiplayer_modes.*',
   'screenshots.url',
   'artworks.url',
   'videos.video_id',
@@ -137,6 +138,7 @@ async function upsertGame(g: any): Promise<void> {
     (g.player_perspectives ?? []).map((x: any) => x.name),
     (g.game_modes ?? []).map((x: any) => x.name),
     screenshots, trailer, JSON.stringify(g),
+    JSON.stringify(g.multiplayer_modes ?? []),
   ];
 
   const SQL = `
@@ -144,12 +146,14 @@ async function upsertGame(g: any): Promise<void> {
       id, igdb_id, slug, title, cover, banner_image, release_date,
       description, storyline, average_rating, rating_count, hypes, game_status,
       esrb_rating, pegi_rating, genres, developers, publishers, platforms,
-      game_engines, player_perspectives, game_modes, screenshots, trailer_url, igdb_raw
+      game_engines, player_perspectives, game_modes, screenshots, trailer_url, igdb_raw,
+      multiplayer_modes
     ) VALUES (
       gen_random_uuid()::text, $1, $2, $3, $4, $5, $6,
       $7, $8, $9, $10, $11, $12,
       $13, $14, $15, $16, $17, $18,
-      $19, $20, $21, $22, $23, $24
+      $19, $20, $21, $22, $23, $24,
+      $25
     )
     ON CONFLICT (igdb_id) DO UPDATE SET
       slug = EXCLUDED.slug, title = EXCLUDED.title, cover = EXCLUDED.cover,
@@ -163,6 +167,7 @@ async function upsertGame(g: any): Promise<void> {
       game_engines = EXCLUDED.game_engines, player_perspectives = EXCLUDED.player_perspectives,
       game_modes = EXCLUDED.game_modes, screenshots = EXCLUDED.screenshots,
       trailer_url = EXCLUDED.trailer_url, igdb_raw = EXCLUDED.igdb_raw,
+      multiplayer_modes = EXCLUDED.multiplayer_modes,
       updated_at = NOW()
   `;
 

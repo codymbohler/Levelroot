@@ -16,9 +16,25 @@ export type GameDetail = Game & {
   genres: string[] | null;
   developers: string[] | null;
   publishers: string[] | null;
+  platforms: string[] | null;
+  game_engines: string[] | null;
+  player_perspectives: string[] | null;
+  game_modes: string[] | null;
+  multiplayer_modes: MultiplayerMode[] | null;
   screenshots: string[] | null;
   banner_image: string | null;
   trailer_url: string | null;
+};
+
+export type MultiplayerMode = {
+  onlinemax?: number | null;
+  offlinemax?: number | null;
+  onlinecoopmax?: number | null;
+  offlinecoopmax?: number | null;
+  splitscreen?: boolean;
+  lancoop?: boolean;
+  campaigncoop?: boolean;
+  dropin?: boolean;
 };
 
 export async function fetchGame(slug: string): Promise<GameDetail> {

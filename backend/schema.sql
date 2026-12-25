@@ -39,6 +39,7 @@ CREATE TABLE games (
   screenshots          TEXT[],
   trailer_url          TEXT,
   igdb_raw             JSONB,
+  multiplayer_modes    JSONB,
   created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
