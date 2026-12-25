@@ -15,6 +15,34 @@ function genreLabel(g: string): string {
   return g === 'Role-playing (RPG)' ? 'RPG' : g;
 }
 
+function platformLabel(p: string): string {
+  const map: Record<string, string> = {
+    'PC (Microsoft Windows)': 'PC',
+    'PlayStation': 'PS1',
+    'PlayStation 2': 'PS2',
+    'PlayStation 3': 'PS3',
+    'PlayStation 4': 'PS4',
+    'PlayStation 5': 'PS5',
+    'PlayStation Portable': 'PSP',
+    'PlayStation Vita': 'PS Vita',
+    'Nintendo Switch': 'Switch',
+    'Nintendo 3DS': '3DS',
+    'Nintendo DS': 'DS',
+    'Nintendo 64': 'N64',
+    'Game Boy Advance': 'GBA',
+    'Game Boy': 'GB',
+    'Game Boy Color': 'GBC',
+    'Super Nintendo Entertainment System': 'SNES',
+    'Nintendo Entertainment System': 'NES',
+    'Nintendo GameCube': 'GameCube',
+    'Xbox': 'Xbox',
+    'Xbox 360': 'Xbox 360',
+    'Xbox One': 'Xbox One',
+    'Xbox Series X|S': 'Xbox Series',
+  };
+  return map[p] ?? p;
+}
+
 function describeMultiplayer(modes: MultiplayerMode[]): string[] {
   const out: string[] = [];
   for (const m of modes) {
@@ -174,7 +202,7 @@ function GamePage() {
 
             {/* Watch Trailer Link */}
             {game.trailer_url && (
-              <div className="mt-16 pt-4 border-t border-hairline text-center">
+              <div className="mt-8 pt-4 border-t border-hairline text-center">
                 <button
                   onClick={() => setTrailerOpen(true)}
                   className="text-sm font-bold text-ink-muted hover:text-accent-green transition-colors"
@@ -183,6 +211,25 @@ function GamePage() {
                 </button>
               </div>
             )}
+			
+			{game.platforms && game.platforms.length > 0 && (
+				<div className="mt-6 pt-4 border-t border-hairline text-center">
+				<p className="text-sm text-ink-muted leading-relaxed">
+					{game.platforms.map(platformLabel).join(', ')}
+					</p>
+				</div>
+			)}
+			
+			{(game.esrb_rating || game.pegi_rating) && (
+				<div className="mt-6 pt-4 border-t border-hairline text-center">
+				<p className="text-sm text-ink-muted leading-relaxed">
+					{[game.esrb_rating && `ESRB ${game.esrb_rating}`, game.pegi_rating && `PEGI ${game.pegi_rating}`]
+					.filter(Boolean)
+					.join(' · ')}
+					</p>
+					</div>
+			)}
+			
           </div>
 
           {/* CONTENT COLUMN: main + logbox, then Reviews + Similar below */}

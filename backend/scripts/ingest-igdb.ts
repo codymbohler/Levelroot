@@ -64,7 +64,7 @@ const FIELDS = [
   'screenshots.url',
   'artworks.url',
   'videos.video_id',
-  'age_ratings.category', 'age_ratings.rating',
+  'age_ratings.organization', 'age_ratings.rating_category',
   'involved_companies.developer', 'involved_companies.publisher',
   'involved_companies.company.name',
 ].join(',');
@@ -85,16 +85,14 @@ function sizedImage(url: string | undefined, size: string): string | null {
 const ESRB_LABELS: Record<number, string> = {
   1: 'RP', 2: 'EC', 3: 'E', 4: 'E10+', 5: 'T', 6: 'M', 7: 'AO',
 };
-const PEGI_LABELS: Record<number, string> = {
-  1: '3', 2: '7', 3: '12', 4: '16', 5: '18',
-};
+const PEGI_LABELS: Record<number, string> = {8:'3', 9:'7', 10:'12', 11:'16', 12:'18'};
 
 function pickAgeRatings(arr: any[] | undefined): { esrb: string | null; pegi: string | null } {
   let esrb: string | null = null;
   let pegi: string | null = null;
   for (const r of arr ?? []) {
-    if (r.category === 1 && ESRB_LABELS[r.rating]) esrb = ESRB_LABELS[r.rating];
-    if (r.category === 2 && PEGI_LABELS[r.rating]) pegi = PEGI_LABELS[r.rating];
+    if (r.organization === 1 && ESRB_LABELS[r.rating_category]) esrb = ESRB_LABELS[r.rating_category];
+    if (r.organization === 2 && PEGI_LABELS[r.rating_category]) pegi = PEGI_LABELS[r.rating_category];
   }
   return { esrb, pegi };
 }
