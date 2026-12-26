@@ -10,7 +10,6 @@ router.get('/api/games', async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const sort = typeof req.query.sort === 'string' ? req.query.sort : 'rating_count';
 
-    // Filtering logic
     const developer = typeof req.query.developer === 'string' ? req.query.developer : null;
     const publisher = typeof req.query.publisher === 'string' ? req.query.publisher : null;
     const genre = typeof req.query.genre === 'string' ? req.query.genre : null;
@@ -24,6 +23,8 @@ router.get('/api/games', async (req, res) => {
     let whereClauses = [];
     let values: any[] = [];
     let paramIndex = 1;
+
+    whereClauses.push('game_type = 0');
 
     if (q) {
       whereClauses.push(`title ILIKE $${paramIndex}`);
@@ -80,7 +81,7 @@ router.get('/api/games/featured', async (req, res) => {
     const result = await pool.query(
       `SELECT id, slug, title, COALESCE(cover_override, cover) AS cover, release_date, average_rating, rating_count, screenshots, banner_image
        FROM games
-       WHERE cover IS NOT NULL AND rating_count > 500
+       WHERE cover IS NOT NULL AND rating_count > 500 AND game_type = 0
        ORDER BY RANDOM()
        LIMIT 5`
     );
@@ -125,6 +126,7 @@ router.get('/api/games/:slug/similar', async (req, res) => {
            ) AS score
          FROM games
          WHERE id <> $3
+           AND game_type = 0
            AND (
              developers && $2::text[]
              OR genres && $1::text[]
@@ -150,6 +152,7 @@ router.get('/api/games/:slug/similar', async (req, res) => {
                 release_date, average_rating, rating_count
          FROM games
          WHERE NOT (id = ANY($1::text[]))
+           AND game_type = 0
            AND average_rating IS NOT NULL
          ORDER BY (genres && $2::text[]) DESC NULLS LAST,
                   rating_count DESC,
@@ -178,6 +181,7 @@ router.get('/api/games/:slug', async (req, res) => {
        esrb_rating, pegi_rating,
        genres, developers, publishers, platforms, game_engines,
        player_perspectives, game_modes, multiplayer_modes,
+       dlc_ids, expansion_ids, remake_ids, remaster_ids,
        screenshots, banner_image, trailer_url
          FROM games
          WHERE slug = $1
@@ -189,6 +193,26 @@ router.get('/api/games/:slug', async (req, res) => {
     if (!game) {
       return res.status(404).json({ error: 'game not found' });
     }
+
+    const idArrays = {
+      dlc: game.dlc_ids ?? [],
+      expansion: game.expansion_ids ?? [],
+      remake: game.remake_ids ?? [],
+      remaster: game.remaster_ids ?? [],
+    };
+    const allIds = [...idArrays.dlc, ...idArrays.expansion, ...idArrays.remake, ...idArrays.remaster];
+    const titleMap: Record<number, string> = {};
+    if (allIds.length > 0) {
+      const rel = await pool.query(
+        'SELECT igdb_id, title FROM games WHERE igdb_id = ANY($1::int[])',
+        [allIds]
+      );
+      for (const row of rel.rows) titleMap[row.igdb_id] = row.title;
+    }
+    game.dlc_names = idArrays.dlc.map((id: number) => titleMap[id]).filter(Boolean);
+    game.expansion_names = idArrays.expansion.map((id: number) => titleMap[id]).filter(Boolean);
+    game.remake_names = idArrays.remake.map((id: number) => titleMap[id]).filter(Boolean);
+    game.remaster_names = idArrays.remaster.map((id: number) => titleMap[id]).filter(Boolean);
 
     return res.json({ game });
   } catch (err) {

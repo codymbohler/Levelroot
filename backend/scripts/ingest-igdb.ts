@@ -9,9 +9,9 @@ if (!CLIENT_ID || !CLIENT_SECRET) {
 
 const GAMES_PER_YEAR = 100;
 const UPCOMING_LIMIT = 100;
-const FIRST_YEAR = 1970;   // earliest IGDB data; empty years just return nothing
+const FIRST_YEAR = 1970;
 const LAST_YEAR = 2026;
-const REQUEST_DELAY_MS = 300; // ~3.3 req/s, under the 4 req/s limit
+const REQUEST_DELAY_MS = 300;
 
 // --- auth ---------------------------------------------------------------
 
@@ -50,7 +50,7 @@ async function igdb(path: string, body: string): Promise<any[]> {
 }
 
 // --- field list ---------------------------------------------------------
-// Expanded inline so one games query returns everything we store.
+
 const FIELDS = [
   'name', 'slug', 'summary', 'storyline', 'first_release_date',
   'rating', 'rating_count', 'hypes', 'game_status', 'game_type',
@@ -67,12 +67,15 @@ const FIELDS = [
   'age_ratings.organization', 'age_ratings.rating_category',
   'involved_companies.developer', 'involved_companies.publisher',
   'involved_companies.company.name',
+  'dlcs',
+  'expansions',
+  'standalone_expansions',
+  'remakes',
+  'remasters',
 ].join(',');
 
 // --- helpers ------------------------------------------------------------
 
-// IGDB returns protocol-relative URLs (//images.igdb.com/...); prepend https:
-// and swap the default t_thumb for t_cover_big (264x374).
 function bigCover(url: string | undefined): string | null {
   if (!url) return null;
   return 'https:' + url.replace('/t_thumb/', '/t_cover_big/');
@@ -123,6 +126,16 @@ async function upsertGame(g: any): Promise<void> {
   const { esrb, pegi } = pickAgeRatings(g.age_ratings);
   const { developers, publishers } = splitCompanies(g.involved_companies);
 
+  const idOf = (x: any) => (typeof x === 'number' ? x : x?.id);
+
+  const dlcIds = (g.dlcs ?? []).map(idOf).filter((v: any) => v != null);
+  const expansionIds = [
+    ...(g.expansions ?? []),
+    ...(g.standalone_expansions ?? []),
+  ].map(idOf).filter((v: any) => v != null);
+  const remakeIds = (g.remakes ?? []).map(idOf).filter((v: any) => v != null);
+  const remasterIds = (g.remasters ?? []).map(idOf).filter((v: any) => v != null);
+
   const baseParams = [
     g.id, g.slug, g.name, cover, banner,
     g.first_release_date ? new Date(g.first_release_date * 1000) : null,
@@ -137,6 +150,8 @@ async function upsertGame(g: any): Promise<void> {
     (g.game_modes ?? []).map((x: any) => x.name),
     screenshots, trailer, JSON.stringify(g),
     JSON.stringify(g.multiplayer_modes ?? []),
+    dlcIds, expansionIds, remakeIds, remasterIds,
+    g.game_type ?? null,
   ];
 
   const SQL = `
@@ -145,13 +160,15 @@ async function upsertGame(g: any): Promise<void> {
       description, storyline, average_rating, rating_count, hypes, game_status,
       esrb_rating, pegi_rating, genres, developers, publishers, platforms,
       game_engines, player_perspectives, game_modes, screenshots, trailer_url, igdb_raw,
-      multiplayer_modes
+      multiplayer_modes,
+      dlc_ids, expansion_ids, remake_ids, remaster_ids, game_type
     ) VALUES (
       gen_random_uuid()::text, $1, $2, $3, $4, $5, $6,
       $7, $8, $9, $10, $11, $12,
       $13, $14, $15, $16, $17, $18,
       $19, $20, $21, $22, $23, $24,
-      $25
+      $25,
+      $26, $27, $28, $29, $30
     )
     ON CONFLICT (igdb_id) DO UPDATE SET
       slug = EXCLUDED.slug, title = EXCLUDED.title, cover = EXCLUDED.cover,
@@ -166,13 +183,15 @@ async function upsertGame(g: any): Promise<void> {
       game_modes = EXCLUDED.game_modes, screenshots = EXCLUDED.screenshots,
       trailer_url = EXCLUDED.trailer_url, igdb_raw = EXCLUDED.igdb_raw,
       multiplayer_modes = EXCLUDED.multiplayer_modes,
+      dlc_ids = EXCLUDED.dlc_ids, expansion_ids = EXCLUDED.expansion_ids,
+      remake_ids = EXCLUDED.remake_ids, remaster_ids = EXCLUDED.remaster_ids,
+      game_type = EXCLUDED.game_type,
       updated_at = NOW()
   `;
 
   try {
     await pool.query(SQL, baseParams);
   } catch (err: any) {
-    // 23505 = unique_violation. If it's the slug constraint, retry with a unique slug.
     if (err.code === '23505' && /games_slug_key/.test(err.constraint || '')) {
       const retryParams = [...baseParams];
       retryParams[1] = `${g.slug}-${g.id}`;
@@ -224,13 +243,38 @@ async function ingestUpcoming(): Promise<number> {
   return ok;
 }
 
+async function ingestRelatedGames(): Promise<number> {
+  const idResult = await pool.query(`
+    SELECT DISTINCT unnest(
+      COALESCE(dlc_ids, '{}') || COALESCE(expansion_ids, '{}') ||
+      COALESCE(remake_ids, '{}') || COALESCE(remaster_ids, '{}')
+    ) AS id
+    FROM games WHERE game_type = 0
+  `);
+  const ids: number[] = idResult.rows.map((r) => r.id).filter((id) => id != null);
+  console.log(`Fetching ${ids.length} referenced related games…`);
+  if (ids.length === 0) return 0;
+
+  let ok = 0;
+  const BATCH = 500;
+  for (let i = 0; i < ids.length; i += BATCH) {
+    const batch = ids.slice(i, i + BATCH);
+    const body = `fields ${FIELDS};
+      where id = (${batch.join(',')});
+      limit ${BATCH};`;
+    const games = await igdb('games', body);
+    for (const g of games) {
+      try { await upsertGame(g); ok++; }
+      catch (err: any) { console.error(`  related upsert failed for ${g.name} (${g.id}): ${err.message}`); }
+    }
+    await new Promise((r) => setTimeout(r, REQUEST_DELAY_MS));
+  }
+  return ok;
+}
+
 // --- main ---------------------------------------------------------------
 
 async function main() {
-  // Wipe games (cascades logs/favorites/lists/wishlist). Users survive.
-  // Left commented so this run fills gaps + updates existing rows instead of re-fetching everything.
-  // await pool.query('DELETE FROM games');
-
   let total = 0;
   for (let year = FIRST_YEAR; year <= LAST_YEAR; year++) {
     try {
@@ -249,6 +293,14 @@ async function main() {
     console.log(`[upcoming] ${n} games`);
   } catch (err: any) {
     console.error(`[upcoming] failed: ${err.message}`);
+  }
+
+  try {
+    const n = await ingestRelatedGames();
+    total += n;
+    console.log(`[related] ${n} games`);
+  } catch (err: any) {
+    console.error(`[related] failed: ${err.message}`);
   }
 
   console.log(`\nDone. Upserted ${total} games.`);

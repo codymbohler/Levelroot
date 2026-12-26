@@ -21,6 +21,10 @@ export type GameDetail = Game & {
   player_perspectives: string[] | null;
   game_modes: string[] | null;
   multiplayer_modes: MultiplayerMode[] | null;
+  dlc_names: string[] | null;
+  expansion_names: string[] | null;
+  remake_names: string[] | null;
+  remaster_names: string[] | null;
   screenshots: string[] | null;
   banner_image: string | null;
   trailer_url: string | null;

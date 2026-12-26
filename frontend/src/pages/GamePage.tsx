@@ -43,6 +43,39 @@ function platformLabel(p: string): string {
   return map[p] ?? p;
 }
 
+function relatedName(name: string, gameTitle: string): string {
+  // Strip a leading "<gameTitle> - " / "<gameTitle>: " / "<gameTitle> – " prefix.
+  const t = gameTitle.trim();
+  if (t && name.toLowerCase().startsWith(t.toLowerCase())) {
+    const rest = name.slice(t.length).replace(/^\s*[-:–—]\s*/, '').trim();
+    if (rest) return rest;
+  }
+  return name;
+}
+
+function CappedList({ items }: { items: string[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (items.length === 0) return null;
+  const visible = expanded ? items : items.slice(0, 3);
+  return (
+    <div className="mt-2">
+      <ul className={expanded ? 'max-h-48 overflow-y-auto' : ''}>
+        {visible.map((name) => (
+          <li key={name} className="text-sm text-ink-muted leading-relaxed">{name}</li>
+        ))}
+      </ul>
+      {items.length > 3 && (
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="text-xs text-ink-muted hover:text-accent-green transition-colors mt-1"
+        >
+          {expanded ? 'show less' : `+${items.length - 3} more`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function describeMultiplayer(modes: MultiplayerMode[]): string[] {
   const out: string[] = [];
   for (const m of modes) {
@@ -189,48 +222,79 @@ function GamePage() {
       <div className="relative z-20 px-8 max-w-5xl mx-auto -mt-[110px]">
         <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-10 items-start">
 
-          {/* COLUMN 1: Sticky poster rail */}
-          <div className="w-48 md:w-full md:sticky md:top-28 shrink-0 md:pt-9">
-            <div className="rounded-md overflow-hidden bg-charcoal shadow-2xl border border-hairline aspect-[2/3]">
-              {/* Use cover_override if it exists, otherwise fallback to game.cover */}
-              {(game.cover_override || game.cover) ? (
-                <img src={game.cover_override || game.cover} alt={game.title} className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-ink-muted">no cover</div>
-              )}
-            </div>
+{/* COLUMN 1: Sticky poster rail */}
+<div className="w-48 md:w-full md:sticky md:top-28 shrink-0 md:pt-9">
+  {/* Cover */}
+  <div className="rounded-md overflow-hidden bg-charcoal shadow-2xl border border-hairline aspect-[2/3]">
+    {(game.cover_override || game.cover) ? (
+      <img src={game.cover_override || game.cover} alt={game.title} className="w-full h-full object-cover" />
+    ) : (
+      <div className="w-full h-full flex items-center justify-center text-ink-muted">no cover</div>
+    )}
+  </div>
 
-            {/* Watch Trailer Link */}
-            {game.trailer_url && (
-              <div className="mt-8 pt-4 border-t border-hairline text-center">
-                <button
-                  onClick={() => setTrailerOpen(true)}
-                  className="text-sm font-bold text-ink-muted hover:text-accent-green transition-colors"
-                >
-                  Watch Trailer
-                </button>
-              </div>
-            )}
-			
-			{game.platforms && game.platforms.length > 0 && (
-				<div className="mt-6 pt-4 border-t border-hairline text-center">
-				<p className="text-sm text-ink-muted leading-relaxed">
-					{game.platforms.map(platformLabel).join(', ')}
-					</p>
-				</div>
-			)}
-			
-			{(game.esrb_rating || game.pegi_rating) && (
-				<div className="mt-6 pt-4 border-t border-hairline text-center">
-				<p className="text-sm text-ink-muted leading-relaxed">
-					{[game.esrb_rating && `ESRB ${game.esrb_rating}`, game.pegi_rating && `PEGI ${game.pegi_rating}`]
-					.filter(Boolean)
-					.join(' · ')}
-					</p>
-					</div>
-			)}
-			
-          </div>
+  {/* Rail info box */}
+  <div className="mt-10 rounded-md bg-surface border border-hairline divide-y divide-hairline">
+
+    {game.trailer_url && (
+      <div className="py-3 text-center">
+        <button
+          onClick={() => setTrailerOpen(true)}
+          className="text-sm font-bold text-ink-muted hover:text-accent-green transition-colors"
+        >
+          Watch Trailer
+        </button>
+      </div>
+    )}
+
+    {game.platforms && game.platforms.length > 0 && (
+      <div className="px-3 py-3">
+        <p className="text-sm text-ink-muted leading-relaxed">
+          {game.platforms.map(platformLabel).join(', ')}
+        </p>
+      </div>
+    )}
+
+    {game.remake_names && game.remake_names.length > 0 && (
+      <div className="px-3 py-3">
+        <p className="text-xs uppercase tracking-wider font-bold text-ink-muted mb-1">Remakes</p>
+        <CappedList items={game.remake_names.map((n) => relatedName(n, game.title))} />
+      </div>
+    )}
+
+    {game.remaster_names && game.remaster_names.length > 0 && (
+      <div className="px-3 py-3">
+        <p className="text-xs uppercase tracking-wider font-bold text-ink-muted mb-1">Remasters</p>
+        <CappedList items={game.remaster_names.map((n) => relatedName(n, game.title))} />
+      </div>
+    )}
+
+    {game.expansion_names && game.expansion_names.length > 0 && (
+      <div className="px-3 py-3">
+        <p className="text-xs uppercase tracking-wider font-bold text-ink-muted mb-1">Expansions</p>
+        <CappedList items={game.expansion_names.map((n) => relatedName(n, game.title))} />
+      </div>
+    )}
+
+    {game.dlc_names && game.dlc_names.length > 0 && (
+      <div className="px-3 py-3">
+        <p className="text-xs uppercase tracking-wider font-bold text-ink-muted mb-1">DLC</p>
+        <CappedList items={game.dlc_names.map((n) => relatedName(n, game.title))} />
+      </div>
+    )}
+
+    {(game.esrb_rating || game.pegi_rating) && (
+      <div className="px-3 py-3 text-center">
+        <p className="text-sm text-ink-muted leading-relaxed">
+          {[game.esrb_rating && `ESRB ${game.esrb_rating}`, game.pegi_rating && `PEGI ${game.pegi_rating}`]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      </div>
+    )}
+
+  </div>
+</div>
 
           {/* CONTENT COLUMN: main + logbox, then Reviews + Similar below */}
           <div className="flex flex-col min-w-0">

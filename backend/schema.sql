@@ -15,6 +15,7 @@ CREATE TABLE users (
 CREATE TABLE games (
   id                   TEXT PRIMARY KEY,
   igdb_id              INTEGER UNIQUE,
+  game_type            INTEGER,
   slug                 TEXT NOT NULL UNIQUE,
   title                TEXT NOT NULL,
   cover                TEXT,
