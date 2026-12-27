@@ -53,6 +53,19 @@ function relatedName(name: string, gameTitle: string): string {
   return name;
 }
 
+function statusLabel(status: number | null): string | null {
+  switch (status) {
+    case 2: return 'ALPHA';
+    case 3: return 'BETA';
+    case 4: return 'EARLY ACCESS';
+    case 5: return 'OFFLINE';
+    case 6: return 'CANCELLED';
+    case 7: return 'RUMORED';
+    case 8: return 'DELISTED';
+    default: return null;
+  }
+}
+
 function CappedList({ items }: { items: string[] }) {
   const [expanded, setExpanded] = useState(false);
   if (items.length === 0) return null;
@@ -247,9 +260,17 @@ function GamePage() {
       </div>
     )}
 
+    {statusLabel(game.game_status) && (
+      <div className="px-3 py-3 text-center">
+        <p className="text-xs uppercase tracking-wider font-bold text-ink-muted">
+          {statusLabel(game.game_status)}
+        </p>
+      </div>
+    )}
+
     {game.platforms && game.platforms.length > 0 && (
       <div className="px-3 py-3">
-        <p className="text-sm text-ink-muted leading-relaxed">
+        <p className="text-sm text-ink-muted leading-relaxed text-center">
           {game.platforms.map(platformLabel).join(', ')}
         </p>
       </div>

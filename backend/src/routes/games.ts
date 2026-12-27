@@ -14,6 +14,7 @@ router.get('/api/games', async (req, res) => {
     const publisher = typeof req.query.publisher === 'string' ? req.query.publisher : null;
     const genre = typeof req.query.genre === 'string' ? req.query.genre : null;
     const year = typeof req.query.year === 'string' ? req.query.year : null;
+    const status = typeof req.query.status === 'string' ? req.query.status : null;
 
     let orderBy = 'rating_count DESC, title ASC';
     if (sort === 'title') orderBy = 'title ASC';
@@ -24,7 +25,7 @@ router.get('/api/games', async (req, res) => {
     let values: any[] = [];
     let paramIndex = 1;
 
-    whereClauses.push('game_type = 0');
+    whereClauses.push('game_type IN (0, 8, 9)');
 
     if (q) {
       whereClauses.push(`title ILIKE $${paramIndex}`);
@@ -47,11 +48,24 @@ router.get('/api/games', async (req, res) => {
       paramIndex++;
     }
     if (year) {
-      const yearNum = parseInt(year, 10);
-      if (!Number.isNaN(yearNum)) {
-        whereClauses.push(`release_date >= $${paramIndex} AND release_date < $${paramIndex + 1}`);
-        values.push(`${yearNum}-01-01`, `${yearNum + 1}-01-01`);
-        paramIndex += 2;
+      if (year === 'upcoming') {
+        whereClauses.push(`release_date > NOW()`);
+        orderBy = 'hypes DESC NULLS LAST';
+      } else {
+        const yearNum = parseInt(year, 10);
+        if (!Number.isNaN(yearNum)) {
+          whereClauses.push(`release_date >= $${paramIndex} AND release_date < $${paramIndex + 1}`);
+          values.push(`${yearNum}-01-01`, `${yearNum + 1}-01-01`);
+          paramIndex += 2;
+        }
+      }
+    }
+    if (status) {
+      const statusNum = parseInt(status, 10);
+      if (!Number.isNaN(statusNum)) {
+        whereClauses.push(`game_status = $${paramIndex}`);
+        values.push(statusNum);
+        paramIndex++;
       }
     }
 

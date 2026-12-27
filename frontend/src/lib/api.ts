@@ -53,7 +53,7 @@ export async function fetchGames(
   offset = 0,
   query = '',
   sort = 'rating_count',
-  filters?: { developer?: string; publisher?: string; genre?: string; year?: string },
+  filters?: { developer?: string; publisher?: string; genre?: string; year?: string; status?: string },
   signal?: AbortSignal
 ): Promise<Game[]> {
   const url = new URL(`${API_BASE}/api/games`);
@@ -66,6 +66,7 @@ export async function fetchGames(
   if (filters?.publisher) url.searchParams.set('publisher', filters.publisher);
   if (filters?.genre) url.searchParams.set('genre', filters.genre);
   if (filters?.year) url.searchParams.set('year', filters.year);
+  if (filters?.status) url.searchParams.set('status', filters.status);
 
   const res = await fetch(url.toString(), { signal });
   if (!res.ok) throw new Error(`Failed to fetch games: ${res.status}`);
