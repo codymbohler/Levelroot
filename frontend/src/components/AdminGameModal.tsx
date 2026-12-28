@@ -3,10 +3,14 @@ import { useAuth } from '../lib/auth';
 import { adminUpdateGame } from '../lib/api';
 
 type Props = {
-  game: any; // Passing the full game object from GamePage
+  game: any;
   onClose: () => void;
   onSaved: (updatedGame: any) => void;
 };
+
+function toBanner(url: string): string {
+  return url.replace('/t_720p/', '/t_1080p/');
+}
 
 export default function AdminGameModal({ game, onClose, onSaved }: Props) {
   const { token } = useAuth();
@@ -24,7 +28,7 @@ export default function AdminGameModal({ game, onClose, onSaved }: Props) {
         genres: game.genres?.join(', ') || '',
         banner_image: game.banner_image || '',
         cover_override: game.cover_override || '',
-        trailer_url: game.trailer_url || '', // <-- ADD THIS
+        trailer_url: game.trailer_url || '',
       });
     }
   }, [game]);
@@ -42,9 +46,9 @@ export default function AdminGameModal({ game, onClose, onSaved }: Props) {
         developers: formData.developers.split(',').map((s: string) => s.trim()).filter(Boolean),
         publishers: formData.publishers.split(',').map((s: string) => s.trim()).filter(Boolean),
         genres: formData.genres.split(',').map((s: string) => s.trim()).filter(Boolean),
-        bannerImage: formData.banner_image,
-        coverOverride: formData.cover_override,
-        trailerUrl: formData.trailer_url, // <-- ADD THIS
+        bannerImage: formData.banner_image || null,
+        coverOverride: formData.cover_override || null,
+        trailerUrl: formData.trailer_url || null,
       });
       onSaved(updated);
     } catch (err: any) {
@@ -86,18 +90,48 @@ export default function AdminGameModal({ game, onClose, onSaved }: Props) {
               <input type="text" value={formData.banner_image} onChange={(e) => setFormData({ ...formData, banner_image: e.target.value })} placeholder="Paste custom banner URL" className="w-full px-3 py-2 bg-canvas border border-hairline rounded-md text-ink text-sm focus:outline-none focus:border-accent-green" />
             </div>
           </div>
-		  
-		  {/* Trailer URL */}
+
+          {/* Banner screenshot picker — full width */}
+          {game.screenshots && game.screenshots.length > 0 && (
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-ink-muted mb-1 font-bold">
+                Or pick a screenshot
+              </label>
+              <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto">
+                {game.screenshots.map((shot: string, i: number) => {
+                  const banner = toBanner(shot);
+                  const selected = formData.banner_image === banner;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, banner_image: banner })}
+                      className={`relative rounded-md overflow-hidden aspect-video border-2 transition-colors ${
+                        selected ? 'border-accent-green' : 'border-hairline hover:border-ink-muted'
+                      }`}
+                    >
+                      <img src={shot} alt="" className="w-full h-full object-cover" />
+                      {selected && (
+                        <span className="absolute top-1 right-1 text-[10px] font-bold bg-accent-green text-white px-1 rounded">✓</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Trailer URL */}
           <div>
             <label className="block text-xs uppercase tracking-wider text-ink-muted mb-1 font-bold">
               YouTube Trailer URL
             </label>
-            <input 
-              type="text" 
-              value={formData.trailer_url} 
-              onChange={(e) => setFormData({ ...formData, trailer_url: e.target.value })} 
-              placeholder="https://www.youtube.com/watch?v=..." 
-              className="w-full px-3 py-2 bg-canvas border border-hairline rounded-md text-ink text-sm focus:outline-none focus:border-accent-green" 
+            <input
+              type="text"
+              value={formData.trailer_url}
+              onChange={(e) => setFormData({ ...formData, trailer_url: e.target.value })}
+              placeholder="https://www.youtube.com/watch?v=..."
+              className="w-full px-3 py-2 bg-canvas border border-hairline rounded-md text-ink text-sm focus:outline-none focus:border-accent-green"
             />
           </div>
 

@@ -117,8 +117,12 @@ function splitCompanies(arr: any[] | undefined): { developers: string[]; publish
 async function upsertGame(g: any): Promise<void> {
   const cover = bigCover(g.cover?.url);
   const screenshots = (g.screenshots ?? []).map((s: any) => sizedImage(s.url, 't_720p')).filter(Boolean);
-  const artwork = (g.artworks ?? [])[0]?.url;
-  const banner = artwork ? sizedImage(artwork, 't_1080p') : (screenshots[0] ?? null);
+  const banner =
+    (g.screenshots ?? [])[0]?.url
+      ? sizedImage((g.screenshots ?? [])[0].url, 't_1080p')
+      : (g.artworks ?? [])[0]?.url
+        ? sizedImage((g.artworks ?? [])[0].url, 't_1080p')
+        : null;
   const trailer = (g.videos ?? [])[0]?.video_id
     ? `https://www.youtube.com/watch?v=${(g.videos ?? [])[0].video_id}`
     : null;

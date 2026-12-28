@@ -61,18 +61,18 @@ function AllGamesPage() {
 
         <div className="flex items-center gap-3">
           <label className="text-sm text-ink-muted">Year:</label>
-          <select
-            value={year}
-            onChange={(e) => handleYearChange(e.target.value)}
-            className="bg-surface border border-hairline text-ink text-sm rounded-md px-3 py-2 focus:outline-none focus:border-ps-blue transition-colors cursor-pointer appearance-none"
-          >
-            <option value="">All years</option>
-            <option value="upcoming">Upcoming</option>
-            {Array.from({ length: new Date().getFullYear() - 1990 + 1 }, (_, i) => {
-              const y = new Date().getFullYear() - i;
-              return <option key={y} value={String(y)}>{y}</option>;
-            })}
-          </select>
+			<select
+				value={year}
+				onChange={(e) => handleYearChange(e.target.value)}
+				className="bg-surface border border-hairline text-ink text-sm rounded-md px-3 py-2 focus:outline-none focus:border-ps-blue transition-colors cursor-pointer appearance-none"
+				>
+				<option value="">All years</option>
+				<option value="upcoming">Upcoming</option>
+				{Array.from({ length: new Date().getFullYear() - 1970 + 1 }, (_, i) => {
+				const y = new Date().getFullYear() - i;
+				return <option key={y} value={String(y)}>{y}</option>;
+				})}
+			</select>
 
           <label className="text-sm text-ink-muted">Sort by:</label>
           <select
